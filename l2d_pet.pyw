@@ -611,6 +611,10 @@ LINES = {
 }
 
 CHAT_RULES = [
+    (("綿羊", "數羊", "睡不著"), "sheep", "……數綿羊。"),
+    (("導流", "解謎", "月光導"), "light", "……把月光帶過去。"),
+    (("釣", "湖邊"), "fish", "……去湖邊。"),
+    (("工坊", "打包", "包糖"), "candy", "……來打包。"),
     (("吃", "餓", "糖", "點心", "飯"), "eat", "……開動。"),
     (("洗", "澡", "髒"), "bath", "……洗。"),
     (("醒", "起床"), "wake", "……醒了。"),
@@ -622,17 +626,20 @@ CHAT_RULES = [
     (("轉",), "spin", "……轉。"),
     (("花", "種"), "plant", "……種花。"),
     (("吊",), "hang", "……倒過來。"),
+    (("跳舞遊戲", "舞步", "節奏"), "dance_game", "……月下舞步。"),
     (("跳舞", "舞"), "dance", "……跳。"),
     (("彈", "琴", "音樂", "唱"), "harp", "……彈一首。"),
     # 「收」要寫在抱抱前面，不然「收布偶／收花束」會誤觸發抱抱
     (("收花束", "收布偶", "收起花束", "收起布偶", "收起", "收玩具"), "toys_off", "……收起來。"),
     (("抱月光花", "抱花束", "抱布偶", "月光花", "花束", "布偶", "玩偶", "娃娃"), "plush", "……抱抱。"),
-    (("星星", "接"), "stars", "……接星星。"),
+    (("泡影", "夜航", "射擊", "惡夢", "泡泡"), "shooter", "……泡影夜航。"),
+    (("星屑", "星星", "接", "詩"), "stars", "……星屑之詩。"),
     (("願", "許願", "流星", "祈禱"), "wish", "……願。"),
     (("換裝", "衣服", "穿"), "outfit", "……換衣服。"),
     (("遊戲", "雲", "玩"), "game", "……上去。"),
     (("走", "散步"), "walk", "……走。"),
     (("跌", "摔"), "trip", "……才不會。"),
+    (("行程", "行事曆", "日曆", "今天有什麼"), "calendar", "……我看看。"),
     (("早安", "你好", "嗨", "哈囉", "hi", "hello"), None, "……你好。"),
     (("喜歡", "愛"), None, "…………我也是。"),
     (("名字", "你是誰", "叫什麼"), None, "……朵莉姆。夢的神明。"),
@@ -709,6 +716,257 @@ class Care:
             self.path.write_text(json.dumps({"v": self.v, "t": time.time()}), encoding="utf-8")
         except Exception:
             pass
+
+
+# ------------------------------------------------------------------ 養成（像《美少女夢工廠》）：跟著現實時間、無盡養成
+# 現實的一天＝一個行程：照你排好的「每週行程表」，她每天去上課／打工／休息，寫一篇日記。
+# 桌寵沒開的日子，下次打開時會補算（最多 7 天）。能力值會影響桌面上的她，小遊戲成績也會加能力值。
+RAISE_STATS = [("vit", "體力"), ("int", "智力"), ("ele", "氣質"), ("cha", "魅力"), ("art", "藝術"),
+               ("sen", "感受性"), ("div", "神力")]
+RAISE_MAX = 999
+WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"]
+# id: (名稱, 類型, 月光花瓣（負＝學費、正＝薪水）, 效果, 說明, 桌面上的動作, 日記)
+RAISE_ACTS = {
+    "astro": ("星象學", "課程", -15, {"int": 4, "sen": 2, "stress": 4}, "智力↑ 感受性↑", None,
+              ["……學了星星的名字。", "……看著星圖，睡著了一下。", "……北邊的那顆，最亮。"]),
+    "harp": ("豎琴課", "課程", -20, {"art": 4, "ele": 2, "stress": 4}, "藝術↑ 氣質↑", "harp",
+             ["……練了新的曲子。", "……老師說，手指要再輕一點。", "……彈錯一個音。沒關係。"]),
+    "dance": ("舞蹈課", "課程", -20, {"cha": 3, "vit": 2, "art": 1, "stress": 5}, "魅力↑ 體力↑", "dance",
+              ["……轉了好多圈。有點暈。", "……學了新的舞步。", "……腳很痠。"]),
+    "manner": ("禮儀課", "課程", -15, {"ele": 4, "cha": 1, "stress": 4}, "氣質↑ 魅力↑", None,
+               ["……學了怎麼行禮。", "……喝茶的時候，不能出聲。", "……裙子要這樣拿。"]),
+    "meditate": ("夢境冥想", "課程", -10, {"div": 4, "sen": 2, "stress": -6}, "神力↑ 壓力↓", None,
+                 ["……在夢的最深處，很安靜。", "……聽見月光花開的聲音。", "……閉上眼睛，看見了星星。"]),
+    "candyjob": ("星星糖工坊打工", "打工", 25, {"cha": 1, "vit": -1, "stress": 6}, "月光花瓣＋25", "eat",
+                 ["……打包了好多糖。偷吃了一顆。", "……今天很忙。", "……糖的味道，沾在袖子上。"]),
+    "garden": ("月光花園照料", "打工", 20, {"sen": 2, "stress": 4}, "月光花瓣＋20 感受性↑", "plant",
+               ["……幫月光花澆水。", "……有一朵開得特別大。", "……花園的貓，睡在花裡。"]),
+    "library": ("夢之圖書館", "打工", 20, {"int": 2, "stress": 5}, "月光花瓣＋20 智力↑", None,
+                ["……把夢的書排整齊。", "……偷看了一本書。", "……圖書館很安靜，我喜歡。"]),
+    "patrol": ("夜空巡邏", "打工", 30, {"vit": 2, "div": 1, "stress": 8}, "月光花瓣＋30 體力↑ 神力↑", None,
+               ["……把迷路的惡夢趕回去了。", "……飛了一整晚。", "……星星都在。"]),
+    "rest": ("休息", "休息", 0, {"stress": -15, "vit": 1}, "壓力↓↓", "sleep",
+             ["……睡了一整天。", "……什麼都沒做。很好。", "……發呆。"]),
+    "stroll": ("自由散步", "休息", 0, {"stress": -10}, "壓力↓ 可能遇到事件", "walk",
+               ["……在山谷裡走走。", "……風很舒服。", "……沿著湖邊散步。"]),
+}
+DEFAULT_SCHEDULE = ["harp", "garden", "astro", "candyjob", "dance", "stroll", "rest"]
+RAISE_SHORT = {"astro": "星象學", "harp": "豎琴課", "dance": "舞蹈課", "manner": "禮儀課", "meditate": "冥想",
+               "candyjob": "糖果打工", "garden": "花園照料", "library": "圖書館", "patrol": "夜空巡邏",
+               "rest": "休息", "stroll": "散步"}  # 山谷行程表用的短名稱（最多 4 個字）
+STROLL_EVENTS = [
+    ("……在湖邊撿到流星的碎片。", {"petals": 15}),
+    ("……遇到花仙，一起唱了歌。", {"cha": 3, "art": 1}),
+    ("……看見流星。許了願。", {"div": 2, "sen": 1}),
+    ("……迷路了一下。", {"stress": 5}),
+    ("……在月光花田睡著了。", {"stress": -6, "sen": 2}),
+    ("……一隻綿羊跟著我走。", {"cha": 1, "stress": -3}),
+]
+SEASON_EVENTS = [  # (月, 日起, 日迄, 名稱, 日記, 效果)
+    (4, 1, 30, "月光花祭", "……今天是月光花祭。整片山谷都開滿了花。", {"art": 5, "cha": 5, "stress": -10}),
+    (7, 7, 7, "星之夜", "……星之夜。銀河很亮，許了一個願。", {"sen": 6, "div": 4}),
+    (10, 31, 31, "夢魘夜", "……夢魘夜。把惡夢都趕走了。", {"vit": 4, "div": 6}),
+    (12, 24, 25, "初雪之夜", "……下雪了。白色的山谷，很安靜。", {"ele": 5, "sen": 5, "stress": -10}),
+]
+TITLES = [  # 越後面越稀有；條件達成就解鎖，目前稱號＝已解鎖中最後面的那個
+    ("見習夢神", lambda s: True),
+    ("星之聆聽者", lambda s: s["sen"] >= 150),
+    ("夢之學者", lambda s: s["int"] >= 150),
+    ("月下豎琴手", lambda s: s["art"] >= 150),
+    ("花仙偶像", lambda s: s["cha"] >= 150),
+    ("優雅的淑女", lambda s: s["ele"] >= 150),
+    ("夜空守護者", lambda s: s["vit"] >= 150 and s["div"] >= 80),
+    ("月光花之神", lambda s: s["div"] >= 250),
+    ("全能的夢境神明", lambda s: all(s[k] >= 200 for k, _ in RAISE_STATS)),
+]
+RAISE_LINES = {  # 能力值高的時候，桌面上的她會多說這些話
+    "int": ["……今天學到的：月亮其實自己不會發光。", "……書上說，夢是記憶的碎片。"],
+    "art": ["……腦袋裡有一段旋律。", "……想彈琴。"],
+    "cha": ["……你今天，看起來不錯。", "……要不要一起散步？"],
+    "sen": ["……風的味道變了。", "……花在說話。"],
+    "div": ["……夢的邊界，今天很穩定。", "……我感覺得到，大家都睡得很好。"],
+    "stress": ["……好累。", "……想休息。"],
+}
+
+
+class Raising:
+    def __init__(self, path: Path | None):
+        self.path = path
+        self.stats = {"vit": 30, "int": 20, "ele": 25, "cha": 20, "art": 30, "sen": 40, "div": 15}
+        self.stress = 0
+        self.petals = 100
+        self.schedule = list(DEFAULT_SCHEDULE)
+        self.diary: list[dict] = []
+        self.titles = ["見習夢神"]
+        self.last_day = ""
+        self.seasons_done: list[str] = []
+        try:
+            d = json.loads(path.read_text(encoding="utf-8"))
+            self.stats.update({k: int(v) for k, v in d.get("stats", {}).items() if k in self.stats})
+            self.stress = int(d.get("stress", 0))
+            self.petals = int(d.get("petals", 100))
+            sch = d.get("schedule", [])
+            if len(sch) == 7 and all(a in RAISE_ACTS for a in sch):
+                self.schedule = sch
+            self.diary = d.get("diary", [])[-40:]
+            self.titles = d.get("titles", self.titles) or ["見習夢神"]
+            self.last_day = d.get("last_day", "")
+            self.seasons_done = d.get("seasons_done", [])
+        except Exception:
+            pass
+
+    # ---------------------------------------------------------- 存檔
+    def save(self):
+        if not self.path:
+            return
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text(json.dumps({
+                "stats": self.stats, "stress": self.stress, "petals": self.petals, "schedule": self.schedule,
+                "diary": self.diary[-40:], "titles": self.titles, "last_day": self.last_day,
+                "seasons_done": self.seasons_done}, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
+
+    # ---------------------------------------------------------- 數值
+    def apply(self, eff: dict) -> list[str]:
+        """套用效果，回傳像「智力+4」這樣的說明。"""
+        out = []
+        names = dict(RAISE_STATS)
+        for k, v in eff.items():
+            if not v:
+                continue
+            if k == "stress":
+                self.stress = max(0, min(100, self.stress + v))
+                out.append(f"壓力{v:+d}")
+            elif k == "petals":
+                self.petals = max(0, self.petals + v)
+                out.append(f"月光花瓣{v:+d}")
+            elif k in self.stats:
+                self.stats[k] = max(0, min(RAISE_MAX, self.stats[k] + v))
+                out.append(f"{names[k]}{v:+d}")
+        return out
+
+    @property
+    def title(self):
+        return self.titles[-1] if self.titles else "見習夢神"
+
+    def check_titles(self) -> list[str]:
+        new = []
+        for name, cond in TITLES:
+            if name not in self.titles and cond(self.stats):
+                new.append(name)
+        if new:
+            order = [n for n, _ in TITLES]
+            self.titles = sorted(set(self.titles) | set(new), key=order.index)
+        return new
+
+    # ---------------------------------------------------------- 一天
+    def run_day(self, day) -> dict:
+        """依那天是星期幾的行程過一天，回傳日記。day 是 datetime.date。"""
+        act_id = self.schedule[day.weekday()]
+        name, kind, money, eff, _desc, _pet, notes = RAISE_ACTS[act_id]
+        parts, text = [], ""
+        if kind == "課程" and self.petals < -money:
+            act_id = "rest"
+            name, kind, money, eff, _desc, _pet, notes = RAISE_ACTS["rest"]
+            text = "……學費不夠，在家休息。"
+        elif kind != "休息" and self.stress >= 80 and random.random() < 0.45:
+            text = "……今天，偷懶了。"
+            parts = self.apply({"stress": -6})
+            act_id = "rest"
+        if not parts:
+            scale = 1.0 if self.stress < 50 else 0.75 if self.stress < 80 else 0.5
+            gains = {}
+            for k, v in eff.items():
+                gains[k] = v if (k == "stress" or v < 0) else max(1, round(v * scale * random.uniform(0.7, 1.4)))
+            if money:
+                gains["petals"] = money
+            parts = self.apply(gains)
+            text = text or random.choice(notes)
+        if act_id == "stroll" and random.random() < 0.45:
+            ev_text, ev_eff = random.choice(STROLL_EVENTS)
+            text += ev_text
+            parts += self.apply(ev_eff)
+        elif random.random() < 0.06:
+            ev_text, ev_eff = random.choice(STROLL_EVENTS)
+            text += ev_text
+            parts += self.apply(ev_eff)
+        for m, d0, d1, ev_name, ev_text, ev_eff in SEASON_EVENTS:
+            key = f"{day.year}-{ev_name}"
+            if day.month == m and d0 <= day.day <= d1 and key not in self.seasons_done:
+                self.seasons_done.append(key)
+                text += f"【{ev_name}】{ev_text}"
+                parts += self.apply(ev_eff)
+        for t_name in self.check_titles():
+            text += f"……得到了稱號「{t_name}」。"
+        entry = {"date": f"{day.month}/{day.day}（{WEEKDAYS[day.weekday()]}）", "act": name, "text": text,
+                 "delta": "、".join(parts), "act_id": act_id}
+        self.diary.append(entry)
+        self.diary = self.diary[-40:]
+        return entry
+
+    def catch_up(self, today) -> list[dict]:
+        """把還沒過的日子過完（含今天）；太久沒開就只補最近 7 天。"""
+        import datetime as _dt
+
+        try:
+            last = _dt.date.fromisoformat(self.last_day)
+        except Exception:
+            last = today - _dt.timedelta(days=1)
+        if last >= today:
+            return []
+        start = max(last + _dt.timedelta(days=1), today - _dt.timedelta(days=6))
+        done = []
+        d = start
+        while d <= today:
+            done.append(self.run_day(d))
+            d += _dt.timedelta(days=1)
+        self.last_day = today.isoformat()
+        self.save()
+        return done
+
+    def add_from_game(self, game: str, score: int, extra: int):
+        """小遊戲成績也會加能力值。"""
+        table = {"cloud": {"vit": 2}, "stars": {"sen": 2}, "shooter": {"div": 2, "vit": 1},
+                 "dance": {"cha": 2, "art": 1}, "sheep": {"stress": -8}, "light": {"int": 3},
+                 "fish": {"sen": 2}, "candy": {"cha": 1, "petals": min(30, score // 3)}}
+        eff = dict(table.get(game, {}))
+        if score > 0 and game != "candy":
+            for k in list(eff):
+                if k != "stress":
+                    eff[k] += min(3, score // 200)
+        parts = self.apply(eff)
+        self.check_titles()
+        self.save()
+        return parts
+
+    # ---------------------------------------------------------- 對桌面上的她的影響
+    def walk_mult(self):
+        m = 1.0 + min(0.4, self.stats["vit"] / 750)
+        return m * (0.85 if self.stress >= 70 else 1.0)
+
+    def chatter_bonus(self):
+        return min(0.1, self.stats["cha"] / 2000)
+
+    def extra_lines(self):
+        pool = []
+        for k in ("int", "art", "cha", "sen", "div"):
+            if self.stats[k] >= 100:
+                pool += RAISE_LINES[k]
+        if self.stress >= 70:
+            pool += RAISE_LINES["stress"] * 2
+        return pool
+
+    def to_state(self):
+        """給山谷（Unity）顯示用。"""
+        return {"stats": [self.stats[k] for k, _ in RAISE_STATS], "names": [n for _, n in RAISE_STATS],
+                "stress": self.stress, "petals": self.petals, "title": self.title, "titles": self.titles,
+                "today": __import__("datetime").date.today().weekday(), "schedule": self.schedule,
+                "acts": [{"id": k, "name": v[0], "short": RAISE_SHORT.get(k, v[0]), "kind": v[1], "cost": v[2],
+                          "desc": v[4]} for k, v in RAISE_ACTS.items()],
+                "diary": [f"{e['date']} {e['act']}：{e['text']}" + (f"（{e['delta']}）" if e.get("delta") else "")
+                          for e in self.diary[-10:]]}
 
 
 # ------------------------------------------------------------------ 說話泡泡（Cubic 11 點陣字）
@@ -1240,7 +1498,7 @@ class StarCatchGame:
 
     W, H = 180, 270
     SPEED = 115.0
-    TITLE = "接星星"
+    TITLE = "星屑之詩"
     HELP = "← → / A D 或滑鼠左右移動・接住星星（無生命，Esc 離開）"
     SAVE_KEY = "best_stars"
 
@@ -1634,25 +1892,234 @@ def harp_lullaby():
     return render_tune(ev, 84, len(bars) * 3)
 
 
+DANCE_BPM = 96
+
+
 def dance_tune():
-    """夢之舞（音樂盒，4/4 拍，120 BPM），兩遍。"""
-    mel = [(74, 78, 81, 78, 83, 81, 78, 74), (79, 83, 86, 83, 81, 79, 78, 76),
-           (76, 81, 85, 81, 79, 78, 76, 73), (74, 78, 81, 86, 81, 78, 74, None)]
-    bass = [(50, 57, 50, 57), (43, 50, 43, 50), (45, 52, 45, 52), (50, 57, 50, 50)]
+    """月下獨舞（音樂盒＋豎琴，B 小調 4/4、96 BPM，8 小節＝32 拍，對應 act_dance 的 8 段舞步）。安靜、憂傷。"""
+    chords = [(47, (59, 62, 66)), (43, (59, 62, 67)), (40, (59, 64, 67)), (42, (58, 61, 66)),
+              (47, (59, 62, 66)), (45, (57, 62, 66)), (40, (59, 64, 67)), (42, (58, 61, 66))]
+    mel = [
+        [(0, 74, 1), (1, 73, 1), (2, 71, 2)], [(0, 71, 1), (1, 74, 1), (2, 79, 1.5), (3.5, 78, 0.5)],
+        [(0, 76, 2), (2, 74, 1), (3, 73, 1)], [(0, 73, 3), (3, 70, 1)],
+        [(0, 71, 1), (1, 78, 1), (2, 76, 1), (3, 74, 1)], [(0, 73, 1.5), (1.5, 74, 0.5), (2, 76, 2)],
+        [(0, 79, 1), (1, 78, 1), (2, 76, 1), (3, 73, 1)], [(0, 71, 4)],
+    ]
     ev = []
-    for rep_i in range(2):
-        for i in range(4):
-            b0 = (rep_i * 4 + i) * 4
-            for k, m in enumerate(mel[i]):
-                if m:
-                    ev.append((b0 + k * 0.5, m, 0.5, "box", 0.7))
-            for k, m in enumerate(bass[i]):
-                ev.append((b0 + k, m, 1, "bass", 0.5))
-    return render_tune(ev, 120, 32)
+    for i, ((bass, pad), bar) in enumerate(zip(chords, mel)):
+        b0 = i * 4
+        ev.append((b0, bass, 4, "bass", 0.45))
+        for k, m in enumerate((pad[0], pad[1], pad[2], pad[1]) * 2):
+            ev.append((b0 + k * 0.5, m, 0.5, "harp", 0.22))
+        for beat, m, dur in bar:
+            ev.append((b0 + beat, m, dur, "box", 0.62))
+    return render_tune(ev, DANCE_BPM, 32)
 
 
 HARP_TUNE = harp_lullaby()  # 載入時合成一次（也拿到每個音的時間點，用來同步撥弦動畫）
 DANCE_TUNE = dance_tune()
+
+
+def load_harp_pieces():
+    """豎琴曲目：月光搖籃曲＋ tools/compose_music.py 作的小品（assets/music/harp_pieces.json）。"""
+    tunes = [("月光搖籃曲", HARP_TUNE)]
+    try:
+        for pc in json.loads((ROOT / "assets" / "music" / "harp_pieces.json").read_text(encoding="utf-8")):
+            ev = [tuple(e) for e in pc["events"]]
+            tunes.append((pc["title"], render_tune(ev, pc["bpm"], pc["beats"])))
+    except Exception:
+        pass
+    return tunes
+
+
+HARP_TUNES = load_harp_pieces()
+
+# ------------------------------------------------------------------ 她的聲音（原創點陣語音：高而輕、空洞）
+# 每個字一聲短短的「嘟／嚕」：音高取自小調五聲音階（依字決定，同一個字永遠同一個音），
+# 母音色彩（a/i/u/o）也依字變化；句尾往下落、問句往上揚；「……」不出聲，只停頓。
+# 再加上氣音、空曠的殘響與回聲，像在很大的空房間裡小聲說話。
+VOICE_SR = 22050
+VOICE_SCALE = [0, 3, 5, 7, 10, 12, 15]  # 小調五聲（相對 E5）
+VOICE_BASE = 76  # E5
+VOICE_VOWELS = [(1.0, 0.5, 0.22, 0.08), (1.0, 0.1, 0.32, 0.12), (1.0, 0.16, 0.05, 0.02), (1.0, 0.36, 0.1, 0.03)]
+VOICE_PAUSE = {"，": 0.16, "、": 0.12, "。": 0.24, "！": 0.2, "？": 0.22, "…": 0.09, " ": 0.06, "（": 0.04, "）": 0.04}
+
+
+def _voice_blip(midi, vowel, dur=0.075, glide=-0.03):
+    n = int(VOICE_SR * dur)
+    t = np.arange(n) / VOICE_SR
+    f = 440.0 * 2 ** ((midi - 69) / 12) * (1 + glide * t / dur)
+    ph = 2 * np.pi * np.cumsum(f) / VOICE_SR
+    w = sum(a * np.sin((k + 1) * ph) for k, a in enumerate(VOICE_VOWELS[vowel]))
+    rng = np.random.default_rng(midi * 7 + vowel)
+    w += rng.standard_normal(n) * 0.06  # 氣音
+    env = np.minimum(1, t / 0.008) * np.exp(-t * 26)
+    return w * env
+
+
+def synth_voice(text: str):
+    """把一句話變成她的聲音（16-bit PCM bytes）；沒有可以發聲的字就回傳 None。"""
+    chars = [c for c in text if c not in "（）"]
+    voiced = [c for c in chars if c not in VOICE_PAUSE and c not in "「」『』〈〉♪"]
+    if not voiced:
+        return None
+    question = text.rstrip("…。 ").endswith("？")
+    parts, idx = [], 0
+    for c in chars:
+        if c in VOICE_PAUSE:
+            parts.append(np.zeros(int(VOICE_SR * VOICE_PAUSE[c])))
+            continue
+        if c in "「」『』〈〉♪":
+            continue
+        idx += 1
+        h = (ord(c) * 2654435761) & 0xFFFFFFFF
+        midi = VOICE_BASE + VOICE_SCALE[h % len(VOICE_SCALE)]
+        last = idx == len(voiced)
+        glide = -0.03
+        if last:
+            midi += 3 if question else -5  # 句尾：問句上揚、平常往下落
+            glide = 0.06 if question else -0.08
+        blip = _voice_blip(midi, (h >> 8) % 4, 0.11 if last else 0.075, glide)
+        gap = np.zeros(int(VOICE_SR * 0.018))
+        parts += [blip, gap]
+    dry = np.concatenate(parts + [np.zeros(int(VOICE_SR * 0.9))])
+    # 空洞：回聲＋短殘響＋柔和低通
+    out = dry.copy()
+    for delay, g in ((0.13, 0.32), (0.27, 0.16), (0.41, 0.07)):
+        d = int(VOICE_SR * delay)
+        out[d:] += dry[:-d] * g
+    L = int(VOICE_SR * 0.7)
+    tt = np.arange(L) / VOICE_SR
+    ir = np.random.default_rng(3).standard_normal(L) * np.exp(-tt * 6)
+    ir[: int(VOICE_SR * 0.015)] = 0
+    n = 1 << (out.size + L - 1).bit_length()
+    wet = np.fft.irfft(np.fft.rfft(out, n) * np.fft.rfft(ir / np.abs(ir).sum() * 6, n), n)[: out.size]
+    mix = out * 0.75 + wet * 0.45
+    return _hollow_finish(mix, 3200)
+
+
+def _fft_lowpass(x, fc, sr=VOICE_SR):
+    n = 1 << (x.size - 1).bit_length()
+    fr = np.fft.rfftfreq(n, 1 / sr)
+    return np.fft.irfft(np.fft.rfft(x, n) / (1 + (fr / fc) ** 4), n)[: x.size]
+
+
+def _hollow_finish(x, fc, peak=0.42):
+    y = _fft_lowpass(x, fc)
+    y = y / max(1e-6, np.abs(y).max()) * peak
+    return (y * 32767).astype(np.int16).tobytes()
+
+
+def voice_text(text: str) -> str:
+    """要念出來的字：去掉「……」、♪、括號裡的動作（嚼嚼、盯——）與書名號。"""
+    import re
+
+    t = re.sub(r"（[^）]*）|\([^)]*\)", "", text)
+    t = re.sub(r"[…♪〈〉「」『』—]+", "", t)
+    return t.strip(" ，。、")
+
+
+def make_her_voice(pcm: bytes, sr: int) -> bytes:
+    """Windows 語音 → 她的聲音：升高約 4 個半音（小女孩）、加回聲與空曠殘響、柔和低通。"""
+    x = np.frombuffer(pcm, np.int16).astype(np.float64) / 32768
+    if x.size == 0:
+        return b""
+    ratio = 2 ** (4 / 12)
+    idx = np.arange(0, x.size - 1, ratio)
+    x = np.interp(idx, np.arange(x.size), x)  # 重新取樣：音高與共振峰一起升高
+    if sr != VOICE_SR:
+        x = np.interp(np.arange(0, x.size, sr / VOICE_SR), np.arange(x.size), x)
+    x = np.concatenate([np.zeros(int(VOICE_SR * 0.03)), x, np.zeros(int(VOICE_SR * 1.0))])
+    out = x.copy()
+    for delay, g in ((0.12, 0.28), (0.25, 0.14), (0.39, 0.06)):
+        d = int(VOICE_SR * delay)
+        out[d:] += x[:-d] * g
+    L = int(VOICE_SR * 0.9)
+    tt = np.arange(L) / VOICE_SR
+    ir = np.random.default_rng(5).standard_normal(L) * np.exp(-tt * 5)
+    ir[: int(VOICE_SR * 0.02)] = 0
+    n = 1 << (out.size + L - 1).bit_length()
+    wet = np.fft.irfft(np.fft.rfft(out, n) * np.fft.rfft(ir / np.abs(ir).sum() * 7, n), n)[: out.size]
+    breath = np.random.default_rng(9).standard_normal(out.size) * 0.004  # 一點點氣音
+    return _hollow_finish(out * 0.72 + wet * 0.5 + breath, 3600, 0.5)
+
+
+class WindowsVoice:
+    """常駐一個 PowerShell（System.Speech，台灣中文女聲 Hanhan），把一句話念成 wav。
+    請求在背景執行緒處理；只念最新的一句（舊的還沒念就丟掉）。"""
+
+    SCRIPT = (
+        "[Console]::InputEncoding=[Text.Encoding]::UTF8;[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+        "Add-Type -AssemblyName System.Speech;$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;"
+        "$v=$s.GetInstalledVoices()|Where-Object{$_.VoiceInfo.Culture.Name -like 'zh-*'}|Select-Object -First 1;"
+        "if($v){$s.SelectVoice($v.VoiceInfo.Name);'READY '+$v.VoiceInfo.Name}else{'NOVOICE'};"
+        "$s.Rate=-1;"
+        "$fmt=New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(22050,[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen,[System.Speech.AudioFormat.AudioChannel]::Mono);"
+        "while($true){$l=[Console]::In.ReadLine();if($l -eq $null){break};$p=$l.Split('|');"
+        "$t=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p[1]));"
+        "try{$s.SetOutputToWaveFile($p[0],$fmt);$s.Speak($t);$s.SetOutputToNull();'DONE'}catch{'FAIL'}}"
+    )
+
+    def __init__(self, out_dir: Path):
+        import threading
+
+        self.out_dir = out_dir
+        self.proc = None
+        self.ok = None  # None：還沒試；True／False：有沒有中文語音
+        self.want = None
+        self.cv = threading.Condition()
+        self.on_ready = None  # callback(wav_path)
+        threading.Thread(target=self._worker, daemon=True).start()
+
+    def _start(self):
+        import subprocess
+
+        self.proc = subprocess.Popen(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", self.SCRIPT],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), encoding="utf-8", bufsize=1)
+        line = self.proc.stdout.readline().strip()
+        self.ok = line.startswith("READY")
+
+    def say(self, text):
+        with self.cv:
+            self.want = text
+            self.cv.notify()
+
+    def _worker(self):
+        import base64
+        import wave
+
+        k = 0
+        while True:
+            with self.cv:
+                while self.want is None:
+                    self.cv.wait()
+                text, self.want = self.want, None
+            try:
+                if self.proc is None or self.proc.poll() is not None:
+                    self._start()
+                if not self.ok:
+                    continue
+                raw = self.out_dir / "voice_raw.wav"
+                self.out_dir.mkdir(parents=True, exist_ok=True)
+                b64 = base64.b64encode(text.encode("utf-8")).decode()
+                self.proc.stdin.write(f"{raw}|{b64}\n")
+                self.proc.stdin.flush()
+                if self.proc.stdout.readline().strip() != "DONE":
+                    continue
+                with wave.open(str(raw), "rb") as wf:
+                    sr, pcm = wf.getframerate(), wf.readframes(wf.getnframes())
+                data = make_her_voice(pcm, sr)
+                if self.want is not None or not data:  # 已經有更新的一句了
+                    continue
+                k ^= 1
+                out = self.out_dir / f"voice_tts{k}.wav"
+                if self.on_ready:
+                    self.on_ready(out, data)
+            except Exception:
+                self.proc = None
+
 
 
 # ------------------------------------------------------------------ 玩具（可以拖、會彈、會滾）
@@ -1997,6 +2464,7 @@ class Pet:
         self.cursor_pos = None
         self.look_enabled = True
         self.follow_enabled = True
+        self.raising = None  # Raising（養成）
         self.toys: list = []  # Toy，由 App 管理
         self.on_sound = None  # callback(name or None)：播放／停止音樂
         self.music_on = False
@@ -2285,8 +2753,11 @@ class Pet:
                 self.say(random.choice(LINES["dirty"]))
             elif c and c.v["energy"] < 25 and random.random() < 0.3:
                 self.say(random.choice(LINES["sleepy"]))
-            elif random.random() < CHATTER_CHANCE:
+            elif random.random() < CHATTER_CHANCE + (self.raising.chatter_bonus() if self.raising else 0):
                 pool = LINES["night"] if (is_night() and random.random() < 0.5) else LINES["idle"]
+                extra = self.raising.extra_lines() if self.raising else []
+                if extra and random.random() < 0.45:  # 養成：能力值高的方面會多聊
+                    pool = extra
                 self.say(random.choice(pool))
             return self._chain(self.act_idle(random.uniform(1.5, 4.0)))
         if self.platform:
@@ -2409,7 +2880,7 @@ class Pet:
             direction = 1 if random.random() < room_r / max(room_r + room_l, 1) else -1
         dist = dist or random.uniform(1.5, 5.0) * U
         yield from self.turn_to(90 if direction > 0 else 270)
-        speed = WALK_SPEED * U
+        speed = WALK_SPEED * U * (self.raising.walk_mult() if self.raising else 1.0)  # 體力高走得快
         phase = 0.0
         moved = 0.0
         hw = self.rig.hw
@@ -2751,7 +3222,7 @@ class Pet:
                 yield from self.turn_to(90 if d > 0 else 270, 0.07)
                 direction = d
             l, t, r, b = self.work
-            nx = self.P[0] + FOLLOW_SPEED * U * self.dt * d
+            nx = self.P[0] + FOLLOW_SPEED * U * self.dt * d * (self.raising.walk_mult() if self.raising else 1.0)
             if nx > r - hw or nx < l + hw:
                 break
             self.P[0] = nx
@@ -2782,12 +3253,12 @@ class Pet:
             self.music_on = name is not None
 
     def act_dance(self):
-        """跳舞：跟著音樂盒的節拍（120 BPM）搖擺、側步、小跳、轉圈，最後擺姿勢。"""
+        """跳舞：跟著「月下獨舞」的節拍（96 BPM）搖擺、側步、小跳、轉圈，最後擺姿勢。"""
         U = self.U
         yield from self.turn_to(0)
         self.say("……♪", 1.2)
         self.music("dance")
-        beat = 0.5
+        beat = 60.0 / DANCE_BPM
         phrases = ["sway", "sway", "step", "hop", "spin", "sway", "step", "spin"]
         for ph in phrases:
             if ph == "spin":
@@ -2843,8 +3314,9 @@ class Pet:
         yield from self.turn_to(0)
         self.busy_look = True
         self.head_view = None
-        self.say("……彈一首。", 1.4)
-        _, onsets = HARP_TUNE
+        self.harp_idx = random.randrange(len(HARP_TUNES))
+        title, (_, onsets) = HARP_TUNES[self.harp_idx]
+        self.say(f"……〈{title}〉。", 1.8)
         self.music("harp")
         t0 = self.t
         dur = onsets[-1] + 1.5 if onsets else 8.0
@@ -3419,7 +3891,11 @@ class Pet:
 def run_app():
     import ctypes
     import ctypes.wintypes as wt
+    import threading
     import tkinter as tk
+
+    # 單一 exe 版：第一次啟動時在背景把 Unity 小遊戲解壓到本機快取（不影響桌寵出現）
+    threading.Thread(target=lambda: _safe(ensure_unity_unpacked), daemon=True).start()
 
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
@@ -3664,6 +4140,30 @@ def run_app():
     pet = Pet(rig, work_area)
     cur = {"outfit": outfit, "sprites": sprites}
     pet.care = Care(data_dir / "state.json")
+    raising = Raising(data_dir / "raise.json")
+    pet.raising = raising
+    rz = {"t": 25.0}
+
+    def raise_tick(dt):
+        """養成：跨日時（或剛打開時）把那天的行程過完；今天的行程她會在桌面上做給你看。"""
+        import datetime as _dt
+
+        rz["t"] += dt
+        if rz["t"] < 30.0:
+            return
+        rz["t"] = 0.0
+        entries = raising.catch_up(_dt.date.today())
+        if not entries:
+            return
+        if len(entries) > 1:
+            pet.say(f"……這{len(entries)}天，我自己過日子了。日記在山谷裡。", 3.0)
+            return
+        e = entries[0]
+        pet.say(f"……今天是{e['act']}。{e['text']}"[:40], 3.2)
+        follow = {"harp": "harp", "dance": "dance", "garden": "plant", "candyjob": "eat",
+                  "stroll": "walk"}.get(e.get("act_id", ""))
+        if follow and not pet.sleeping:
+            root.after(3400, lambda: do_action(follow))
     pet.windows_fn = list_windows
     pet.win_rect_fn = win_rect
 
@@ -3741,7 +4241,7 @@ def run_app():
         import wave
 
         path = data_dir / f"{name}.wav"
-        if not path.exists():
+        if not path.exists() or path.stat().st_size != len(data) + 44:  # 曲子改過就重新寫（避免播到舊的快取）
             data_dir.mkdir(parents=True, exist_ok=True)
             with wave.open(str(path), "wb") as wf:
                 wf.setnchannels(1)
@@ -3757,12 +4257,154 @@ def run_app():
             if name is None or not sound["on"]:
                 winsound.PlaySound(None, 0)
                 return
-            data = (HARP_TUNE if name == "harp" else DANCE_TUNE)[0]
+            if name == "harp":
+                k = getattr(pet, "harp_idx", 0) % len(HARP_TUNES)
+                data, name = HARP_TUNES[k][1][0], f"harp{k}"
+            else:
+                data = DANCE_TUNE[0]
             winsound.PlaySound(str(wav_file(f"music_{name}", data)), winsound.SND_FILENAME | winsound.SND_ASYNC)
         except Exception:
             pass
 
     pet.on_sound = play_sound
+
+    # ---- 她的聲音：MCI 播放（不會打斷 winsound 正在放的音樂）
+    voice_save = data_dir / "voice.json"
+    try:
+        _vm = json.loads(voice_save.read_text(encoding="utf-8"))["mode"]
+    except Exception:
+        _vm = "off"  # 預設不出聲；聲優錄音放進 voice/recorded/ 後可在右鍵「她的聲音」選「聲優錄音」
+    voice = {"on": _vm != "off", "mode": _vm, "k": 0}
+    try:
+        _winmm = ctypes.WinDLL("winmm")
+        _winmm.mciSendStringW.argtypes = [wt.LPCWSTR, wt.LPWSTR, wt.UINT, wt.HANDLE]
+    except Exception:
+        _winmm = None
+
+    def mci_play(path, data):
+        """寫成 wav 並用 MCI 播放（兩個別名輪流用，播新的就把舊的關掉）。"""
+        import wave
+
+        if _winmm is None:
+            return
+        for k in (0, 1):
+            _winmm.mciSendStringW(f"close dv{k}", None, 0, None)
+        voice["k"] ^= 1
+        alias = f"dv{voice['k']}"
+        data_dir.mkdir(parents=True, exist_ok=True)
+        with wave.open(str(path), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(VOICE_SR)
+            wf.writeframes(data)
+        _winmm.mciSendStringW(f'open "{path}" type waveaudio alias {alias}', None, 0, None)
+        _winmm.mciSendStringW(f"play {alias}", None, 0, None)
+
+    tts = WindowsVoice(data_dir)
+    tts.on_ready = lambda path, data: root.after(0, lambda: voice["mode"] == "speak" and mci_play(path, data))
+
+    actor = {"lines": None, "cfg": None}
+
+    def actor_lines():
+        """voice/lines.csv：台詞 → 錄音檔（voice/recorded/檔名.wav；有 _b、_c 版本就隨機挑）。"""
+        if actor["lines"] is None:
+            import csv
+
+            actor["lines"] = {}
+            try:
+                with open(APP_DIR / "voice" / "lines.csv", encoding="utf-8-sig") as f:
+                    for row in csv.DictReader(f):
+                        actor["lines"][row["text"].strip()] = row["file"]
+            except Exception:
+                pass
+        return actor["lines"]
+
+    def play_actor(text):
+        import glob
+
+        name = actor_lines().get(text.strip())
+        if name:
+            files = glob.glob(str(APP_DIR / "voice" / "recorded" / f"{name}*.wav"))
+            if files and _winmm is not None:
+                for k in (0, 1):
+                    _winmm.mciSendStringW(f"close dv{k}", None, 0, None)
+                voice["k"] ^= 1
+                _winmm.mciSendStringW(f'open "{random.choice(files)}" type waveaudio alias dv{voice["k"]}', None, 0, None)
+                _winmm.mciSendStringW(f"play dv{voice['k']}", None, 0, None)
+                return
+        # 沒錄到的句子：本機 GPT-SoVITS（voice/voice_config.json 有設定、而且服務有開才用）
+        t = voice_text(text)
+        if not t:
+            return
+        if actor["cfg"] is None:
+            try:
+                actor["cfg"] = json.loads((APP_DIR / "voice" / "voice_config.json").read_text(encoding="utf-8"))
+            except Exception:
+                actor["cfg"] = {}
+        cfg = actor["cfg"]
+        if not cfg.get("api_url"):
+            return
+        import threading
+
+        if cfg.get("server_cmd") and actor.get("srv") is None:  # 本機 AI 語音服務：第一次需要時才啟動
+            import subprocess
+
+            try:
+                cmd = [str(APP_DIR / c) if i < 2 and not Path(c).is_absolute() else c
+                       for i, c in enumerate(cfg["server_cmd"])]
+                actor["srv"] = subprocess.Popen(cmd, cwd=str(APP_DIR), stdin=subprocess.DEVNULL,
+                                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            except Exception:
+                actor["srv"] = False
+
+        def fetch():
+            import urllib.parse
+            import urllib.request
+
+            try:
+                q = urllib.parse.urlencode({"text": t, "text_lang": cfg.get("text_lang", "zh"),
+                                            "ref_audio_path": cfg.get("ref_audio_path", ""),
+                                            "prompt_text": cfg.get("prompt_text", ""),
+                                            "prompt_lang": cfg.get("prompt_lang", "zh")})
+                with urllib.request.urlopen(cfg["api_url"] + "?" + q, timeout=30) as r:
+                    wav = r.read()
+                out = data_dir / f"voice_actor{voice['k'] ^ 1}.wav"
+                out.write_bytes(wav)
+
+                def play():
+                    if voice["mode"] != "actor" or _winmm is None:
+                        return
+                    for k in (0, 1):
+                        _winmm.mciSendStringW(f"close dv{k}", None, 0, None)
+                    voice["k"] ^= 1
+                    _winmm.mciSendStringW(f'open "{out}" type waveaudio alias dv{voice["k"]}', None, 0, None)
+                    _winmm.mciSendStringW(f"play dv{voice['k']}", None, 0, None)
+
+                root.after(0, play)
+            except Exception:
+                pass
+
+        threading.Thread(target=fetch, daemon=True).start()
+
+    def play_voice(text):
+        """她說話時出聲：聲優錄音／Windows 語音／原創嘟嚕聲（預設關閉）。"""
+        if not voice["on"] or not text:
+            return
+        try:
+            if voice["mode"] == "actor":
+                play_actor(text)
+                return
+            if voice["mode"] == "speak" and tts.ok is not False:
+                t = voice_text(text)
+                if t:
+                    tts.say(t)
+                return
+            data = synth_voice(text)
+            if data:
+                mci_play(data_dir / f"voice_blip{voice['k'] ^ 1}.wav", data)
+        except Exception:
+            log_error()
 
     # ---- 玩具：月光花花束（可以拖、會掉下來）
     class ToyBox:
@@ -3846,6 +4488,7 @@ def run_app():
             return
         if sp[0] != bub["text"]:
             bub["text"], bub["img"] = sp[0], render_bubble(sp[0])
+            play_voice(sp[0])
         img = bub["img"]
         w, h = img.width * BUBBLE_SCALE, img.height * BUBBLE_SCALE
         l, t, r, b = pet.base_work
@@ -3877,8 +4520,14 @@ def run_app():
         if name == "sleep" and pet.sleeping:
             return
         if name == "talk":  # 打開山谷，跟她對話
-            open_home()
-            root.after(300, lambda: main_menu("……你來了。"))
+            if UNITY_EXE.exists():
+                open_home(talk=True)
+            else:
+                open_tk_home()
+                root.after(300, lambda: main_menu("……你來了。"))
+            return
+        if name == "calendar":
+            cal_today()
             return
         if name == "toys_off":
             if pet.toys:
@@ -3897,8 +4546,8 @@ def run_app():
             names = list(OUTFITS)
             set_outfit(names[(names.index(cur["outfit"]) + 1) % len(names)])
             return
-        if name in ("game", "stars"):
-            open_game("cloud" if name == "game" else "stars")
+        if name in ("game", "stars", "shooter", "dance_game", "sheep", "light", "fish", "candy"):
+            open_game({"game": "cloud", "dance_game": "dance"}.get(name, name))
             return
         if name == "jump_down" and not pet.platform:
             pet.say("……在地上。")
@@ -3957,7 +4606,116 @@ def run_app():
     _BAR = (210, 190, 255)
     bar_colors = {"hunger": _BAR, "clean": _BAR, "mood": _BAR, "energy": _BAR}
 
-    def open_home():
+    # ---- Unity 版月光花山谷（養成遊戲風的主畫面）：雙擊打開，跟桌面上的她同步
+    uhome = {"proc": None, "state_t": 0.0}
+    home_state = data_dir / "home_state.json"
+    home_cmd = data_dir / "home_cmd.jsonl"
+
+    def focus_proc_window(pid):
+        found = []
+
+        def cb(h, _l):
+            p_ = wt.DWORD()
+            user32.GetWindowThreadProcessId(h, ctypes.byref(p_))
+            if p_.value == pid and user32.IsWindowVisible(h):
+                found.append(h)
+                return False
+            return True
+
+        user32.EnumWindows(EnumWindowsProc(cb), 0)
+        if found:
+            user32.ShowWindow(found[0], 9)
+            user32.SetForegroundWindow(found[0])
+
+    def open_home(talk=False, raise_=False):
+        if not UNITY_EXE.exists():
+            open_tk_home()
+            return
+        import subprocess
+
+        pr = uhome["proc"]
+        if pr is not None and pr.poll() is None:
+            focus_proc_window(pr.pid)
+            return
+        try:
+            write_home_state()
+            home_cmd.unlink(missing_ok=True)
+            args = [str(UNITY_EXE), "-home", "-outfit", str(list(OUTFITS).index(cur["outfit"])), "-data", str(data_dir)]
+            if talk:
+                args.append("-talk")
+            if raise_:
+                args.append("-raise")
+            uhome["proc"] = subprocess.Popen(args, cwd=str(UNITY_EXE.parent), stdin=subprocess.DEVNULL,
+                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            pet.say("……山谷。", 1.2)
+        except Exception:
+            log_error()
+            open_tk_home()
+
+    def write_home_state():
+        sp = pet.speech
+        d = {"v": dict(pet.care.v) if pet.care else {}, "outfit": cur["outfit"], "speech": sp[0] if sp else "",
+             "raising": raising.to_state(),
+             "until": sp[1] if sp else 0.0, "sleeping": pet.sleeping,
+             "calendar": calendar.connected,
+             "events": [{"time": "全天" if e["allday"] else time.strftime("%H:%M", time.localtime(e["start"])),
+                         "title": e["title"]} for e in calendar.today()]}
+        try:
+            data_dir.mkdir(parents=True, exist_ok=True)
+            tmp = home_state.with_suffix(".tmp")
+            tmp.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, home_state)
+        except Exception:
+            pass
+
+    def sync_home(dt):
+        """山谷開著的時候：每 0.3 秒寫狀態給它，並執行它送來的指令。"""
+        pr = uhome["proc"]
+        if pr is None:
+            return
+        if pr.poll() is not None:
+            uhome["proc"] = None
+        uhome["state_t"] += dt
+        if uhome["state_t"] > 0.3 and uhome["proc"] is not None:
+            uhome["state_t"] = 0.0
+            write_home_state()
+        if not home_cmd.exists():
+            return
+        try:
+            work = home_cmd.with_suffix(".work")
+            os.replace(home_cmd, work)
+            lines = work.read_text(encoding="utf-8").splitlines()
+            work.unlink(missing_ok=True)
+        except Exception:
+            return
+        for ln in lines:
+            try:
+                c = json.loads(ln)
+            except Exception:
+                continue
+            if "do" in c and (c["do"] in actions or c["do"] in ("wake", "toy_plush", "toys_off")):
+                do_action(c["do"])
+            elif "game" in c:
+                open_game(c["game"])
+            elif "outfit" in c and c["outfit"] in OUTFITS and c["outfit"] != cur["outfit"]:
+                set_outfit(c["outfit"])
+            elif "mood" in c and pet.care:
+                pet.care.add("mood", float(c["mood"]))
+            elif "talk" in c:
+                talk(str(c["talk"])[:60])
+            elif "raise_set" in c:  # 山谷裡改了每週行程
+                try:
+                    dd, aa = int(c["raise_set"]["day"]), str(c["raise_set"]["act"])
+                    if 0 <= dd < 7 and aa in RAISE_ACTS:
+                        raising.schedule[dd] = aa
+                        raising.save()
+                        pet.say(f"……星期{WEEKDAYS[dd]}，{RAISE_ACTS[aa][0]}。", 1.8)
+                except Exception:
+                    pass
+            elif "speak" in c:
+                play_voice(str(c["speak"])[:80])
+
+    def open_tk_home():
         if home["win"] is not None and home["win"].winfo_exists():
             home["win"].deiconify()
             home["win"].lift()
@@ -3977,7 +4735,7 @@ def run_app():
         btns.pack(fill="x", padx=4, pady=(4, 1))
         for i, (label, act) in enumerate((("餵食", "eat"), ("洗澡", "bath"), ("睡覺", "sleep"), ("叫醒", "wake"),
                                           ("爬視窗", "climb"), ("跳下來", "jump_down"), ("種花", "plant"),
-                                          ("跌倒", "trip"), ("雲端之夢", "game"), ("接星星", "stars"),
+                                          ("跌倒", "trip"), ("雲端之夢", "game"), ("星屑之詩", "stars"),
                                           ("跳舞", "dance"), ("彈豎琴", "harp"),
                                           ("抱月光花", "plush"), ("收花束", "toys_off"), ("許願", "wish"))):
             tk.Button(btns, text=label, command=(lambda a=act: do_action(a)),
@@ -4049,12 +4807,16 @@ def run_app():
             unity["result"].unlink(missing_ok=True)
             outfit_idx = list(OUTFITS).index(cur["outfit"])
             # 打包成無主控台的 exe 時沒有有效的標準輸入輸出，要明確導到 DEVNULL
-            unity["proc"] = subprocess.Popen([str(UNITY_EXE), "-game", kind, "-outfit", str(outfit_idx),
-                                              "-result", str(unity["result"])], cwd=str(UNITY_EXE.parent),
+            exe = DANCE_EXE if kind == "dance" else UNITY_EXE
+            args = [str(exe), "-outfit", str(outfit_idx), "-result", str(unity["result"])]
+            if kind != "dance":
+                args[1:1] = ["-game", kind]
+            unity["proc"] = subprocess.Popen(args, cwd=str(exe.parent),
                                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                              stderr=subprocess.DEVNULL)
             unity["kind"] = kind
-            pet.say("……上去。" if kind == "cloud" else "……接星星。", 1.4)
+            pet.say({"cloud": "……上去。", "stars": "……星屑之詩。", "dance": "……月下舞步。", "sheep": "……數綿羊。",
+                     "light": "……把月光帶過去。", "fish": "……去湖邊。", "candy": "……來打包。"}.get(kind, "……泡影夜航。"), 1.4)
             return True
         except Exception:
             log_error()
@@ -4073,8 +4835,25 @@ def run_app():
             return
         mood = 0
         for r in rounds:
+            raising.add_from_game(str(r.get("game", "")), int(r.get("score", 0)), int(r.get("stars", 0)))
             if r.get("game") == "cloud":
                 mood += 2 + int(r.get("score", 0)) // 30 + int(r.get("stars", 0))
+            elif r.get("game") == "dance":
+                mood += 3 + int(r.get("score", 0)) // 1500 + (4 if r.get("reached") else 0)
+            elif r.get("game") == "shooter":
+                mood += 3 + int(r.get("score", 0)) // 60 + (4 if r.get("reached") else 0)
+            elif r.get("game") == "sheep":  # 數綿羊：睡得好，體力回復
+                mood += 2
+                if pet.care:
+                    pet.care.add("energy", min(30, 5 + int(r.get("stars", 0)) * 4 + (10 if r.get("reached") else 0)))
+            elif r.get("game") == "light":
+                mood += 3 + int(r.get("stars", 0)) + (5 if r.get("reached") else 0)
+            elif r.get("game") == "fish":
+                mood += 3 + int(r.get("score", 0)) // 40 + (5 if r.get("reached") else 0)
+            elif r.get("game") == "candy":  # 星星糖工坊：打包時順便偷吃
+                mood += 3 + int(r.get("score", 0)) // 15
+                if pet.care:
+                    pet.care.add("hunger", min(15, 3 + int(r.get("stars", 0))))
             else:
                 mood += 2 + int(r.get("score", 0)) // 4
                 if pet.care:
@@ -4084,11 +4863,30 @@ def run_app():
         last = rounds[-1]
         if last.get("game") == "cloud":
             pet.say("……雲上，很漂亮。" if any(r.get("reached") for r in rounds) else "……掉下來了。")
+        elif last.get("game") == "dance":
+            pet.say("……跳得很好。" if last.get("reached") else "……再一起跳。")
+        elif last.get("game") == "sheep":
+            pet.say("……睡得很好。" if last.get("reached") else "……數著數著，有點睏。")
+        elif last.get("game") == "light":
+            pet.say("……山谷，全部亮了。" if last.get("reached") else "……花開了。")
+        elif last.get("game") == "fish":
+            pet.say("……圖鑑，集滿了。" if last.get("reached") else f"……釣到{last.get('score', 0)}分。")
+        elif last.get("game") == "candy":
+            pet.say(f"……打包了{last.get('stars', 0)}罐。偷吃了一顆。")
+        elif last.get("game") == "shooter":
+            pet.say("……惡夢，散掉了。" if any(r.get("reached") for r in rounds) else f"……{last.get('score', 0)}分。")
         else:
             pet.say(f"……接到{last.get('score', 0)}顆。")
 
     def open_game(kind="cloud"):
+        if kind == "dance":
+            if not (DANCE_EXE.exists() and open_unity_game("dance")):
+                pet.say("……月下舞步，還沒建置。", 1.8)
+            return
         if UNITY_EXE.exists() and open_unity_game(kind):
+            return
+        if kind not in GAMES:
+            pet.say("……這個遊戲，要 Unity 版。", 1.8)
             return
         if game["win"] is not None and game["win"].winfo_exists():
             if game["kind"] == kind:
@@ -4116,7 +4914,7 @@ def run_app():
         cv.bind("<Leave>", lambda _e: setattr(g, "mouse", None))
         cv.bind("<Button-1>", lambda _e: g.click())
         game.update(win=w, kind=kind)
-        pet.say("……上去。" if kind == "cloud" else "……接星星。", 1.4)
+        pet.say("……上去。" if kind == "cloud" else "……星屑之詩。", 1.4)
 
         def game_over():
             d = load_bests()
@@ -4468,9 +5266,23 @@ def run_app():
 
     menu.add_command(label="打開月光花山谷", command=open_home)
     menu.add_command(label="跟她說話…", command=open_chat)
-    menu.add_command(label="在山谷裡對話", command=do("talk"))
+
+    def show_diary():
+        if raising.diary:
+            e = raising.diary[-1]
+            pet.say(f"{e['date']} {e['act']}：{e['text']}"[:46], 4.0)
+        else:
+            pet.say("……日記還是空的。", 1.8)
+
+    menu.add_command(label="養成：今天的日記", command=show_diary)
     menu.add_command(label="小遊戲：雲端之夢", command=lambda: open_game("cloud"))
-    menu.add_command(label="小遊戲：接星星", command=lambda: open_game("stars"))
+    menu.add_command(label="小遊戲：星屑之詩", command=lambda: open_game("stars"))
+    menu.add_command(label="小遊戲：泡影夜航", command=lambda: open_game("shooter"))
+    menu.add_command(label="小遊戲：數綿羊・入夢", command=lambda: open_game("sheep"))
+    menu.add_command(label="小遊戲：月光導流", command=lambda: open_game("light"))
+    menu.add_command(label="小遊戲：夜湖釣星", command=lambda: open_game("fish"))
+    menu.add_command(label="小遊戲：星星糖工坊", command=lambda: open_game("candy"))
+    menu.add_command(label="小遊戲：月下舞步", command=lambda: open_game("dance"))
     menu.add_separator()
     menu.add_command(label="餵食", command=do("eat"))
     menu.add_command(label="洗澡", command=do("bath"))
@@ -4500,6 +5312,111 @@ def run_app():
         wardrobe.add_radiobutton(label=name, value=name, variable=outfit_var, command=lambda n=name: set_outfit(n))
     menu.add_cascade(label="換裝", menu=wardrobe)
     menu.add_command(label="清除所有花", command=lambda: garden.clear())
+
+    # ---- Google 日曆（唯讀）：行程開始前 10 分鐘提醒、開始時提醒、今天的全天行程
+    calendar = GoogleCalendar(data_dir)
+    cal_state = {"reminded": set(), "t": 0.0}
+    remind_var = tk.BooleanVar(value=True)
+
+    def cal_today():
+        if not calendar.connected:
+            pet.say("……日曆還沒連上。", 2.0)
+            return
+        evs = calendar.today()
+        if not evs:
+            pet.say("……今天沒有行程。", 2.0)
+            return
+        parts = [("全天" if e["allday"] else time.strftime("%H:%M", time.localtime(e["start"]))) + " " + e["title"]
+                 for e in evs[:4]]
+        pet.say("……今天：" + "／".join(parts), 3.0 + 0.5 * len(parts))
+
+    def cal_help():
+        w = tk.Toplevel(root)
+        w.title("連結 Google 日曆")
+        w.configure(bg="#0c0b14")
+        w.attributes("-topmost", True)
+        msg = ("要讓朵莉姆讀你的 Google 日曆（唯讀），需要一個你自己的 OAuth 用戶端：\n\n"
+               "1. 打開 Google Cloud Console，建立（或選一個）專案\n"
+               "2. 「API 和服務」→「程式庫」→ 啟用 Google Calendar API\n"
+               "3. 設定「OAuth 同意畫面」，把自己的 Google 帳號加進「測試使用者」\n"
+               "4. 「憑證」→ 建立憑證 → OAuth 用戶端 ID → 應用程式類型選「電腦版應用程式」\n"
+               "5. 下載 JSON，改名成 google_client.json，放進這個資料夾：\n"
+               f"   {data_dir}\n\n"
+               "放好之後，再按一次右鍵「行事曆 → 連結 Google 日曆…」，在瀏覽器裡登入並同意就完成了。\n"
+               "權杖只存在這台電腦；她只會讀行程，不會修改。")
+        tk.Label(w, text=msg, justify="left", bg="#0c0b14", fg="#eeeaff", font=("Microsoft JhengHei UI", 10),
+                 padx=14, pady=12).pack()
+        row = tk.Frame(w, bg="#0c0b14")
+        row.pack(pady=(0, 12))
+
+        def open_dir():
+            data_dir.mkdir(parents=True, exist_ok=True)
+            os.startfile(str(data_dir))
+
+        def open_console():
+            import webbrowser
+
+            webbrowser.open("https://console.cloud.google.com/apis/credentials")
+
+        for label, fn in (("打開資料夾", open_dir), ("打開 Google Cloud Console", open_console), ("關閉", w.destroy)):
+            tk.Button(row, text=label, command=fn, bg="#2a2540", fg="#eeeaff", activebackground="#3a3456",
+                      activeforeground="#ffffff", relief="flat", padx=10).pack(side="left", padx=4)
+
+    def cal_connect():
+        if not calendar.client_path.exists():
+            cal_help()
+            return
+        pet.say("……瀏覽器，登入一下。", 2.4)
+        calendar.connect()
+
+    def cal_disconnect():
+        calendar.disconnect()
+        pet.say("……日曆，放開了。", 1.8)
+
+    def cal_tick(dt):
+        """每 15 秒：抓行程（背景，5 分鐘一次）、提醒。"""
+        cal_state["t"] += dt
+        if calendar.status:
+            pet.say(calendar.status, 2.2)
+            calendar.status = ""
+        if cal_state["t"] < 15:
+            return
+        cal_state["t"] = 0.0
+        calendar.refresh()
+        if not remind_var.get() or not calendar.connected:
+            return
+        now = time.time()
+        day = time.strftime("%Y-%m-%d")
+        rem = cal_state["reminded"]
+        today = calendar.today()
+        for e in calendar.events:
+            if e["allday"]:
+                if e in today and (e["id"], day) not in rem:
+                    rem.add((e["id"], day))
+                    pet.say(f"……今天有〈{e['title']}〉。", 3.2)
+                    return
+                continue
+            left = e["start"] - now
+            if 0 < left <= 600 and (e["id"], "10") not in rem:
+                rem.add((e["id"], "10"))
+                pet.say(f"……再 {max(1, int(left // 60))} 分鐘，〈{e['title']}〉。", 4.0)
+                if not pet.sleeping and not pet.dragging:
+                    pet.run(pet.act_bounce((0.45, 0.2)))
+                return
+            if -60 < left <= 0 and (e["id"], "0") not in rem:
+                rem.add((e["id"], "0"))
+                pet.say(f"……〈{e['title']}〉，開始了。", 4.0)
+                return
+
+    cal_menu = tk.Menu(menu, tearoff=0)
+    cal_menu.add_command(label="今天的行程", command=cal_today)
+    cal_menu.add_checkbutton(label="行程提醒（開始前 10 分鐘）", variable=remind_var)
+    cal_menu.add_separator()
+    cal_menu.add_command(label="連結 Google 日曆…", command=cal_connect)
+    cal_menu.add_command(label="中斷連結", command=cal_disconnect)
+    cal_menu.add_command(label="怎麼設定…", command=cal_help)
+    menu.add_cascade(label="行事曆", menu=cal_menu)
+
     menu.add_separator()
 
     def toggle_auto():
@@ -4512,6 +5429,8 @@ def run_app():
         pet.follow_enabled = follow_var.get()
 
     def quit_app():
+        if actor.get("srv"):
+            actor["srv"].terminate()
         play_sound(None)
         garden.save()
         if pet.care:
@@ -4526,6 +5445,22 @@ def run_app():
             play_sound(None)
 
     menu.add_checkbutton(label="聲音", variable=sound_var, command=toggle_sound)
+    voice_var = tk.StringVar(value=voice["mode"])
+
+    def set_voice():
+        voice["mode"] = voice_var.get()
+        voice["on"] = voice["mode"] != "off"
+        try:
+            voice_save.write_text(json.dumps({"mode": voice["mode"]}), encoding="utf-8")
+        except Exception:
+            pass
+        if voice["on"]:
+            pet.say("……這是我的聲音。", 2.2)
+
+    voice_menu = tk.Menu(menu, tearoff=0)
+    for label, val in (("聲優錄音", "actor"), ("Windows 語音", "speak"), ("嘟嚕聲（不說字）", "blip"), ("關閉", "off")):
+        voice_menu.add_radiobutton(label=label, value=val, variable=voice_var, command=set_voice)
+    menu.add_cascade(label="她的聲音", menu=voice_menu)
     menu.add_checkbutton(label="跟著滑鼠走", variable=follow_var, command=toggle_follow)
     menu.add_checkbutton(label="自動行動", variable=auto_var, command=toggle_auto)
     autostart_var = tk.BooleanVar(value=autostart_enabled())
@@ -4563,11 +5498,14 @@ def run_app():
             img, x, y = pet.frame()
             pet_win.push(img, x, y, rig.s)
             update_bubble()
+            raise_tick(dt)
             state["garden_t"] += dt
             if state["garden_t"] > 0.15:
                 state["garden_t"] = 0.0
                 garden.update(pet.t)
                 check_unity_game()
+                sync_home(0.15)
+                cal_tick(0.15)
             state["home_t"] += dt
             if state["home_t"] > 0.12:
                 state["home_t"] = 0.0
@@ -4588,7 +5526,8 @@ def run_app():
         root.after(600, open_home)
     if "--do" in sys.argv:  # 測試用：啟動後直接做某個動作，例如 --do eat
         i = sys.argv.index("--do")
-        if i + 1 < len(sys.argv) and (sys.argv[i + 1] in actions or sys.argv[i + 1] in ("game", "stars", "wake", "outfit", "talk",
+        if i + 1 < len(sys.argv) and (sys.argv[i + 1] in actions or sys.argv[i + 1] in ("game", "stars", "shooter", "dance_game", "sheep", "light",
+                                                                       "fish", "candy", "calendar", "wake", "outfit", "talk",
                                                                        "toy_plush")):
             root.after(2500, lambda: do_action(sys.argv[i + 1]))
     root.mainloop()
@@ -4702,6 +5641,175 @@ def run_demo(out_path: str):
     print(f"frames={len(frames)} -> {out_path}")
 
 
+
+# ------------------------------------------------------------------ Google 日曆（唯讀）
+class GoogleCalendar:
+    """讀取 Google 日曆的行程，讓她提醒你。
+
+    - 只用標準函式庫：OAuth 2.0「電腦版應用程式」流程（PKCE＋本機回呼 http://127.0.0.1:port/）。
+    - 權限只要 calendar.readonly；權杖存在 %APPDATA%/DreamGodL2D/google_token.json，只留在這台電腦。
+    - 需要你自己的 OAuth 用戶端（Google Cloud Console → 憑證 → 建立「電腦版應用程式」用戶端 → 下載 JSON），
+      放到 %APPDATA%/DreamGodL2D/google_client.json。
+    - 網路都在背景執行緒；主執行緒只讀 self.events。
+    """
+
+    SCOPE = "https://www.googleapis.com/auth/calendar.readonly"
+    AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
+    TOKEN = "https://oauth2.googleapis.com/token"
+    EVENTS = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
+
+    def __init__(self, data_dir: Path):
+        self.client_path = data_dir / "google_client.json"
+        self.token_path = data_dir / "google_token.json"
+        self.events: list[dict] = []  # {"id", "title", "start": epoch 秒, "allday": bool}
+        self.status = ""  # 給她說的狀態訊息（主執行緒讀走後清空）
+        self.busy = False
+        self.last_fetch = 0.0
+
+    @property
+    def connected(self):
+        return self.token_path.exists()
+
+    def _client(self):
+        d = json.loads(self.client_path.read_text(encoding="utf-8"))
+        d = d.get("installed") or d.get("web") or d
+        return d["client_id"], d.get("client_secret", "")
+
+    def _post(self, url, fields):
+        import urllib.parse
+        import urllib.request
+
+        body = urllib.parse.urlencode(fields).encode()
+        with urllib.request.urlopen(urllib.request.Request(url, data=body), timeout=20) as r:
+            return json.loads(r.read().decode())
+
+    def connect(self):
+        """在背景開瀏覽器，讓你自己在 Google 的頁面上登入並同意。"""
+        import threading
+
+        if self.busy:
+            return
+        self.busy = True
+        threading.Thread(target=self._connect, daemon=True).start()
+
+    def _connect(self):
+        import base64
+        import hashlib
+        import http.server
+        import secrets
+        import urllib.parse
+        import webbrowser
+
+        try:
+            cid, csec = self._client()
+            verifier = secrets.token_urlsafe(64)
+            challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+            state = secrets.token_urlsafe(16)
+            got = {}
+
+            class H(http.server.BaseHTTPRequestHandler):
+                def do_GET(self):
+                    q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                    if q.get("state", [""])[0] == state:
+                        got["code"] = q.get("code", [""])[0]
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.end_headers()
+                    self.wfile.write("<p style='font-size:20px'>……連上了。可以關掉這頁。—— 朵莉姆</p>".encode())
+
+                def log_message(self, *_a):
+                    pass
+
+            srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+            srv.timeout = 1
+            redirect = f"http://127.0.0.1:{srv.server_port}/"
+            url = self.AUTH + "?" + urllib.parse.urlencode({
+                "client_id": cid, "redirect_uri": redirect, "response_type": "code", "scope": self.SCOPE,
+                "code_challenge": challenge, "code_challenge_method": "S256", "access_type": "offline",
+                "prompt": "consent", "state": state})
+            webbrowser.open(url)
+            t0 = time.time()
+            while "code" not in got and time.time() - t0 < 300:
+                srv.handle_request()
+            srv.server_close()
+            if not got.get("code"):
+                self.status = "……沒有連上。"
+                return
+            tok = self._post(self.TOKEN, {"client_id": cid, "client_secret": csec, "code": got["code"],
+                                          "code_verifier": verifier, "redirect_uri": redirect,
+                                          "grant_type": "authorization_code"})
+            tok["expires_at"] = time.time() + float(tok.get("expires_in", 3600)) - 60
+            self.token_path.write_text(json.dumps(tok), encoding="utf-8")
+            self.status = "……日曆，連上了。"
+            self._fetch()
+        except Exception:
+            self.status = "……日曆連不上。"
+        finally:
+            self.busy = False
+
+    def disconnect(self):
+        try:
+            self.token_path.unlink()
+        except OSError:
+            pass
+        self.events = []
+
+    def _access_token(self):
+        tok = json.loads(self.token_path.read_text(encoding="utf-8"))
+        if time.time() < tok.get("expires_at", 0):
+            return tok["access_token"]
+        cid, csec = self._client()
+        new = self._post(self.TOKEN, {"client_id": cid, "client_secret": csec,
+                                      "refresh_token": tok["refresh_token"], "grant_type": "refresh_token"})
+        tok.update(new)
+        tok["expires_at"] = time.time() + float(new.get("expires_in", 3600)) - 60
+        self.token_path.write_text(json.dumps(tok), encoding="utf-8")
+        return tok["access_token"]
+
+    def refresh(self, force=False):
+        """每 5 分鐘在背景抓一次今天起 36 小時內的行程。"""
+        import threading
+
+        if not self.connected or self.busy or (not force and time.time() - self.last_fetch < 300):
+            return
+        self.last_fetch = time.time()
+        threading.Thread(target=self._fetch, daemon=True).start()
+
+    def _fetch(self):
+        import datetime as dt
+        import urllib.parse
+        import urllib.request
+
+        try:
+            now = dt.datetime.now(dt.timezone.utc)
+            day0 = dt.datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+            q = urllib.parse.urlencode({"timeMin": day0.isoformat(), "timeMax": (now + dt.timedelta(hours=36)).isoformat(),
+                                        "singleEvents": "true", "orderBy": "startTime", "maxResults": "30"})
+            req = urllib.request.Request(self.EVENTS + "?" + q,
+                                         headers={"Authorization": "Bearer " + self._access_token()})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                items = json.loads(r.read().decode()).get("items", [])
+            evs = []
+            for it in items:
+                st = it.get("start", {})
+                title = (it.get("summary") or "（沒有標題）").strip()
+                if "dateTime" in st:
+                    t = dt.datetime.fromisoformat(st["dateTime"].replace("Z", "+00:00")).timestamp()
+                    evs.append({"id": it.get("id", title), "title": title, "start": t, "allday": False})
+                elif "date" in st:
+                    t = dt.datetime.fromisoformat(st["date"]).timestamp()
+                    evs.append({"id": it.get("id", title), "title": title, "start": t, "allday": True})
+            self.events = evs
+        except Exception:
+            pass
+
+    def today(self):
+        """今天（本地時間）的行程。"""
+        lt = time.localtime()
+        d0 = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
+        return [e for e in self.events if d0 <= e["start"] < d0 + 86400]
+
+
 # ------------------------------------------------------------------ 開機自動啟動
 STARTUP_LNK = (Path(os.environ.get("APPDATA", str(ROOT))) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
                / "Startup" / "朵莉姆 L2D 桌寵.lnk")
@@ -4747,7 +5855,48 @@ def set_autostart(on: bool) -> bool:
 
 # ------------------------------------------------------------------ 匯出給 Unity 小遊戲
 UNITY_PROJECT = ROOT / "unity" / "DreamGodGames"
-UNITY_EXE = APP_DIR / "unity" / "Build" / "DreamGodGames.exe"
+UNITY_ZIP = ROOT / "unity_build.zip"  # 單一 exe 版：Unity 小遊戲整包壓在 exe 裡面
+
+
+def _unity_base() -> Path:
+    """Unity 小遊戲所在的資料夾：exe／程式旁邊有 unity/Build 就用它；
+    單一 exe 版則解壓到 %LOCALAPPDATA%/DreamGodL2D/unity/v<大小>（只有第一次需要解壓）。"""
+    local = APP_DIR / "unity" / "Build"
+    if (local / "DreamGodGames.exe").exists() or not UNITY_ZIP.exists():
+        return local
+    cache = Path(os.environ.get("LOCALAPPDATA", str(APP_DIR))) / "DreamGodL2D" / "unity"
+    return cache / f"v{UNITY_ZIP.stat().st_size}"
+
+
+UNITY_BASE = _unity_base()
+UNITY_EXE = UNITY_BASE / "DreamGodGames.exe"
+DANCE_EXE = UNITY_BASE / "MoonDance" / "MoonDance.exe"  # 月下舞步（獨立的 Unity 節奏遊戲）
+
+
+def _safe(fn):
+    try:
+        fn()
+    except Exception:
+        pass
+
+
+def ensure_unity_unpacked():
+    """（背景執行）把 exe 內的 Unity 小遊戲解壓到本機快取；解好之前開小遊戲會先用 Python 版。"""
+    import shutil
+    import zipfile
+
+    if UNITY_EXE.exists() or not UNITY_ZIP.exists():
+        return
+    tmp = UNITY_BASE.with_name(UNITY_BASE.name + ".tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(UNITY_ZIP) as z:
+        z.extractall(tmp)
+    shutil.rmtree(UNITY_BASE, ignore_errors=True)
+    tmp.rename(UNITY_BASE)
+    for old in UNITY_BASE.parent.iterdir():  # 清掉舊版本的快取
+        if old != UNITY_BASE and old.is_dir():
+            shutil.rmtree(old, ignore_errors=True)
 
 
 def export_unity(project: Path = UNITY_PROJECT):
@@ -4807,7 +5956,69 @@ def export_unity(project: Path = UNITY_PROJECT):
     fonts = project / "Assets" / "Resources" / "Fonts"
     fonts.mkdir(parents=True, exist_ok=True)
     (fonts / "Cubic_11.ttf").write_bytes(FONT_PATH.read_bytes())
+    export_unity_pet(project, base)
     print(f"已匯出 Unity 素材到 {res}")
+
+
+def export_unity_pet(project: Path, base: dict):
+    """Unity 版桌寵本體用的素材：8 視圖（每套衣服）、道具、粒子、月光花各階段、小床、山谷動畫、音樂。"""
+    import wave
+
+    res = project / "Assets" / "Resources" / "Pet"
+    res.mkdir(parents=True, exist_ok=True)
+    names = list(OUTFITS)
+    sleeves = []
+    for i, name in enumerate(names):
+        d = res / f"outfit{i}"
+        d.mkdir(exist_ok=True)
+        sp = dress_all(base, name)
+        for k in VIEW_FILES:
+            sp[k].save(d / f"{k}.png")
+        dress, frill = sleeve_colors(name)
+        sleeves.append({"dress": list(dress), "frill": list(frill)})
+    w, root = make_fairy_wing()
+    Image.fromarray(w).save(res / "wing.png")
+    for k, img in PARTICLES.items():
+        img.save(res / f"p_{k}.png")
+    for i, c in enumerate(STAR_CANDY):
+        c.save(res / f"candy{i}.png")
+    FOAM.save(res / "foam.png")
+    LYRE.save(res / "lyre.png")
+    PLUSH.save(res / "bouquet.png")
+    for gi, g in enumerate((0.0, 0.8)):
+        bk, fr = make_moonflower_bed(g)
+        bk.save(res / f"bed_back{gi}.png")
+        fr.save(res / f"bed_front{gi}.png")
+    fd = res / "flowers"
+    fd.mkdir(exist_ok=True)
+    for st in range(5):
+        for sway in (-1, 0, 1):
+            for gi, g in enumerate((0.0, 0.5, 0.75, 1.0)):
+                if st < 4 and gi > 0:
+                    continue
+                draw_moonflower(st, sway, g).save(fd / f"f{st}_{sway + 1}_{gi}.png")
+    vd = res / "valley"
+    vd.mkdir(exist_ok=True)
+    for k in range(48):  # 山谷動畫：每 0.125 秒一格，6 秒循環
+        draw_valley(k * 0.125).convert("RGB").save(vd / f"v{k:02d}.png")
+    ad = project / "Assets" / "Resources" / "Audio"
+    ad.mkdir(parents=True, exist_ok=True)
+    for nm, (data, _on) in (("harp", HARP_TUNE), ("dance", DANCE_TUNE)):
+        with wave.open(str(ad / f"{nm}.wav"), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(SAMPLE_RATE)
+            wf.writeframes(data)
+    chime, _ = render_tune([(0, 81, 1, "harp", 0.8), (0.5, 76, 1, "harp", 0.7), (1, 84, 2, "harp", 0.8)], 100, 3)
+    with wave.open(str(ad / "chime.wav"), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(SAMPLE_RATE)
+        wf.writeframes(chime)
+    meta = {"outfits": names, "sleeves": sleeves, "harp_onsets": HARP_TUNE[1], "wing_root": int(root),
+            "flower_w": FLOWER_W, "flower_h": FLOWER_H, "bed_lift": BED_LIFT}
+    (res / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    print(f"已匯出 Unity 桌寵素材到 {res}")
 
 
 if __name__ == "__main__":

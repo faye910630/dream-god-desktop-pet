@@ -45,7 +45,9 @@ public static class BuildScript
         var opts = new BuildPlayerOptions
         {
             scenes = new[] { ScenePath },
-            locationPathName = Path.GetFullPath("../Build/DreamGodGames.exe"),
+            // 可用環境變數 DREAMGOD_BUILD_OUT 指定輸出位置（例如遊戲正在執行、不能覆蓋時先輸出到別處）
+            locationPathName = Path.GetFullPath(System.Environment.GetEnvironmentVariable("DREAMGOD_BUILD_OUT")
+                                                ?? "../Build/DreamGodGames.exe"),
             target = BuildTarget.StandaloneWindows64,
             options = BuildOptions.None,
         };

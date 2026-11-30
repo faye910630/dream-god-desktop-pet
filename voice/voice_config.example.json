@@ -1,0 +1,8 @@
+{
+  "_說明": "訓練好聲優的 GPT-SoVITS 模型並開啟 api_v2.py 後，把這個檔案改名成 voice_config.json。沒錄到的句子會交給它念。",
+  "api_url": "http://127.0.0.1:9880/tts",
+  "ref_audio_path": "D:/CODE/dream-god-desktop-pet/voice/recorded/L020.wav",
+  "prompt_text": "……朵莉姆在聽。",
+  "prompt_lang": "zh",
+  "text_lang": "zh"
+}

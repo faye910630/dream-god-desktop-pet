@@ -6,7 +6,8 @@ public class PixelImport : AssetPostprocessor
 {
     void OnPreprocessTexture()
     {
-        if (!assetPath.StartsWith("Assets/Resources/Pixel")) return;
+        bool pet = assetPath.StartsWith("Assets/Resources/Pet");
+        if (!assetPath.StartsWith("Assets/Resources/Pixel") && !pet) return;
         var ti = (TextureImporter)assetImporter;
         ti.textureType = TextureImporterType.Default;
         ti.filterMode = FilterMode.Point;
@@ -15,6 +16,7 @@ public class PixelImport : AssetPostprocessor
         ti.npotScale = TextureImporterNPOTScale.None;
         ti.alphaIsTransparency = true;
         ti.wrapMode = TextureWrapMode.Clamp;
+        ti.isReadable = false;
     }
 
     void OnPreprocessAsset()

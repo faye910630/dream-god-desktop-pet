@@ -10,3 +10,12 @@ DreamGodGames/*.slnx
 Build/
 *.log
 DreamGodGames/.vscode/
+MoonDance/Library/
+MoonDance/Temp/
+MoonDance/Obj/
+MoonDance/Logs/
+MoonDance/UserSettings/
+MoonDance/*.csproj
+MoonDance/*.sln
+MoonDance/*.slnx
+MoonDance/.vscode/

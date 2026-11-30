@@ -10,6 +10,7 @@ python -m PyInstaller --noconfirm --clean --windowed --onefile ^
   --add-data "assets/six_views/l2d_psd;assets/six_views/l2d_psd" ^
   --add-data "fonts/Cubic_11.ttf;fonts" ^
   --add-data "fonts/OFL.txt;fonts" ^
+  --add-data "assets/music/harp_pieces.json;assets/music" ^
   --distpath "dist\Doriimu桌寵" ^
   l2d_pet.pyw
 if errorlevel 1 exit /b 1
