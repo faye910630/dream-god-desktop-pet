@@ -1,0 +1,10 @@
+{
+  "semitones": 1.0,
+  "slow": 1.0,
+  "presence": 0.5,
+  "body_cut": 0.4,
+  "nasal": 0.3,
+  "echo": 0.5,
+  "lowpass": 9000,
+  "denoise": 1.8
+}

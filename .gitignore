@@ -14,3 +14,8 @@ psd/
 *.psd
 l2d/parts.js
 psd62-l2d/web/parts.js
+
+# AI 語音環境與模型（很大，不進版控）
+.venv-voice/
+voice/models/
+voice/raw/

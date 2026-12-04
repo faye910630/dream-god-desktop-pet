@@ -83,7 +83,7 @@ public class CloudJump : MonoBehaviour
         foreach (var i in items) if (i.sr) Destroy(i.sr.gameObject);
         plats.Clear();
         items.Clear();
-        x = W / 2; y = 10; vx = 0; vy = Jump; cam = 0; topGen = 10; height = 0; stars = 0;
+        x = W / 2; y = 10; vx = 0; vy = Jump; cam = 0; topGen = 10; height = 0; stars = 0; lastX = W / 2;
         reached = false; over = false; bannerT = 0; t = 0; her.Squash = 0;
         AddPlat(new Plat { x = W / 2, y = 8, w = W, kind = "ground" });
         GenUntil(H + 80);
@@ -109,17 +109,32 @@ public class CloudJump : MonoBehaviour
         plats.Add(p);
     }
 
+    float lastX = W / 2;
+
+    /// <summary>
+    /// 產生平台：每一層一定有一片「不會動」的葉子／雲，跟上一層的距離保證跳得到
+    /// （上下不超過跳躍高度的 2/3、左右不超過 90 格）；會動的雲與一踩就破的泡泡只當額外的捷徑。
+    /// </summary>
     void GenUntil(float h)
     {
         while (topGen < h)
         {
-            float gap = 34 + Mathf.Min(26, topGen / 160f);
-            topGen += Random.Range(gap * 0.75f, gap * 1.15f);
+            float gap = 30 + Mathf.Min(22, topGen / 180f);
+            topGen += Random.Range(gap * 0.8f, gap * 1.1f);   // 最多約 57 格（跳躍高度 92）
             float py = topGen;
-            string kind = py < LeafTop ? "leaf" : py < CloudTop ? "cloud" : (Random.value < 0.33f ? "bubble" : "cloud");
-            float w = kind == "bubble" ? 22 : Random.Range(40, 57);
-            float pvx = (kind == "cloud" && py > 1200 && Random.value < 0.4f) ? (Random.value < 0.5f ? 26 : -26) : 0;
-            AddPlat(new Plat { x = Random.Range(w / 2 + 2, W - w / 2 - 2), y = py, w = w, kind = kind, vx = pvx });
+            string kind = py < LeafTop ? "leaf" : "cloud";
+            float w = Random.Range(42f, 58f);
+            float px = Mathf.Clamp(lastX + Random.Range(-90f, 90f), w / 2 + 2, W - w / 2 - 2);
+            lastX = px;
+            AddPlat(new Plat { x = px, y = py, w = w, kind = kind });
+            if (py > 1200 && Random.value < 0.35f)   // 捷徑：會動的雲或泡泡，放在另一邊
+            {
+                bool bub = py > CloudTop && Random.value < 0.5f;
+                float ew = bub ? 22 : 46;
+                float ex = px < W / 2 ? Random.Range(W / 2 + 20, W - ew / 2 - 2) : Random.Range(ew / 2 + 2, W / 2 - 20);
+                AddPlat(new Plat { x = ex, y = py + Random.Range(12f, 26f), w = ew, kind = bub ? "bubble" : "cloud",
+                                   vx = bub ? 0 : (Random.value < 0.5f ? 26 : -26) });
+            }
             if (Random.value < 0.28f)
             {
                 var it = new Item { x = Random.Range(12f, W - 12), y = py + Random.Range(20f, 44f) };
